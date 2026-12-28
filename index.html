@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>سامانه هوشمند حضور و غیاب چهره</title>
+  <!-- فونت مدرن وزیرمتن -->
+  <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+  <!-- کتابخانه تشخیص چهره -->
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-light: #eef2ff;
+      --success: #10b981;
+      --success-light: #d1fae5;
+      --danger: #ef4444;
+      --danger-light: #fee2e2;
+      --warning: #f59e0b;
+      --warning-light: #fef3c7;
+      --bg-body: #f8fafc;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 20px 35px -10px rgba(15, 23, 42, 0.15);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Vazirmatn', Tahoma, sans-serif;
+      background-color: var(--bg-body);
+      color: var(--text-main);
+      margin: 0;
+      padding: 0;
+      line-height: 1.6;
+    }
+
+    /* ==================== هدر مدرن (Glassmorphism) ==================== */
+    .app-header {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 900;
+    }
+    .header-right { display: flex; align-items: center; gap: 12px; }
+    .header-title { font-size: 17px; font-weight: 800; color: var(--text-main); letter-spacing: -0.3px; }
+    
+    .icon-btn {
+      background: var(--primary-light);
+      color: var(--primary);
+      border: none;
+      padding: 9px 14px;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .icon-btn:hover { background: #e0e7ff; transform: translateY(-1px); }
+
+    .exit-kiosk-btn {
+      background: var(--danger-light);
+      color: var(--danger);
+      border: 1px solid #fca5a5;
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      transition: 0.2s;
+    }
+    .exit-kiosk-btn:hover { background: var(--danger); color: white; }
+
+    /* نشانگر وضعیت هوش مصنوعی در هدر */
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--warning-light);
+      color: #b45309;
+    }
+    .ai-badge.ready { background: var(--success-light); color: #047857; }
+    .ai-badge.error { background: var(--danger-light); color: #b91c1c; }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.2); }
+    }
+
+    /* ==================== منوی کشویی (Sidebar Drawer) ==================== */
+    .drawer-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px);
+      z-index: 1000; opacity: 0; transition: opacity 0.25s ease;
+    }
+    .drawer-overlay.show { display: block; opacity: 1; }
+
+    .drawer {
+      position: fixed; top: 0; right: -310px; width: 290px; height: 100%;
+      background: var(--bg-card); box-shadow: var(--shadow-lg);
+      z-index: 1001; transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      display: flex; flex-direction: column; padding: 20px 14px;
+    }
+    .drawer.open { right: 0; }
+    .drawer-brand {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 10px 18px 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .drawer-brand h3 { margin: 0; font-size: 16px; color: var(--primary); font-weight: 800; }
+    
+    .drawer-item {
+      padding: 13px 16px; border-radius: var(--radius-md); margin-bottom: 6px;
+      cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-muted);
+      display: flex; align-items: center; gap: 12px; transition: all 0.2s ease;
+    }
+    .drawer-item:hover { background: var(--bg-body); color: var(--text-main); }
+    .drawer-item.active { background: var(--primary-light); color: var(--primary); font-weight: 700; }
+    .drawer-item.kiosk-launch {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: white; font-weight: 700; margin-bottom: 16px;
+      box-shadow: 0 6px 15px rgba(16, 185, 129, 0.25);
+    }
+    .drawer-item.kiosk-launch:hover { opacity: 0.95; transform: translateY(-1px); }
+
+    /* ==================== کانتینر و کارت‌ها ==================== */
+    .main-wrapper { max-width: 820px; margin: 24px auto; padding: 0 16px 40px 16px; }
+    .card {
+      background: var(--bg-card); border-radius: var(--radius-lg);
+      padding: 24px; box-shadow: var(--shadow-md); border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .card-soft {
+      background: var(--bg-body); border-radius: var(--radius-md);
+      padding: 18px; border: 1px solid var(--border); margin-bottom: 18px;
+    }
+    .section { display: none; animation: fadeIn 0.25s ease; }
+    .section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .section-header h2, .section-header h3 { margin: 0; font-weight: 800; color: var(--text-main); }
+
+    /* ==================== بخش دوربین مدرن با کادر راهنمای چهره ==================== */
+    .camera-stage {
+      background: #0f172a; border-radius: var(--radius-lg); padding: 18px;
+      color: white; margin-bottom: 22px; box-shadow: var(--shadow-md); text-align: center;
+    }
+    .camera-topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      max-width: 420px; margin: 0 auto 12px auto;
+    }
+    .cam-status-pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 13px;
+      background: rgba(255,255,255,0.1); padding: 5px 12px; border-radius: 999px;
+    }
+    .viewport-wrapper {
+      position: relative; width: 100%; max-width: 400px; height: 300px;
+      margin: 0 auto; border-radius: 16px; overflow: hidden;
+      background: #1e293b; border: 2px solid rgba(255,255,255,0.15);
+    }
+    video {
+      width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: none;
+    }
+    /* خط‌کش راهنمای قرارگیری صورت در وسط تصویر */
+    .face-guide-overlay {
+      position: absolute; inset: 0; pointer-events: none;
+      display: none; align-items: center; justify-content: center;
+    }
+    .face-oval {
+      width: 175px; height: 225px; border-radius: 50%;
+      border: 2.5px dashed rgba(16, 185, 129, 0.85);
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.38);
+    }
+    .camera-placeholder {
+      width: 100%; height: 100%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; color: #94a3b8; gap: 8px; font-size: 14px;
+    }
+
+    /* ==================== دکمه‌ها و فرم‌ها ==================== */
+    .btn {
+      background: var(--primary); color: white; border: none;
+      padding: 10px 18px; border-radius: var(--radius-md);
+      font-family: inherit; font-size: 13.5px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      gap: 6px; transition: all 0.2s ease; margin: 3px;
+    }
+    .btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { background: #cbd5e1 !important; color: #64748b !important; cursor: not-allowed; transform: none; }
+    .btn-success { background: var(--success); }
+    .btn-success:hover { background: #059669; }
+    .btn-danger { background: var(--danger); }
+    .btn-danger:hover { background: #dc2626; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-warning:hover { background: #d97706; }
+    .btn-outline { background: transparent; border: 1.5px solid var(--border); color: var(--text-main); }
+    .btn-outline:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: var(--radius-sm); }
+    .btn-lg { padding: 14px 28px; font-size: 15px; border-radius: 14px; }
+
+    /* تب‌های فیلتر سگمنتی (Segmented Control) */
+    .segmented-filter {
+      display: inline-flex; background: var(--bg-body); padding: 5px;
+      border-radius: var(--radius-md); border: 1px solid var(--border);
+      margin: 12px 0; flex-wrap: wrap; gap: 4px;
+    }
+    .seg-btn {
+      background: transparent; border: none; padding: 8px 16px;
+      border-radius: var(--radius-sm); font-family: inherit; font-size: 13px;
+      font-weight: 600; color: var(--text-muted); cursor: pointer; transition: 0.2s;
+    }
+    .seg-btn.active { background: var(--bg-card); color: var(--primary); font-weight: 800; box-shadow: var(--shadow-sm); }
+
+    .form-group { margin-bottom: 14px; text-align: right; }
+    .form-label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--text-main); }
+    .form-control {
+      width: 100%; padding: 12px 14px; border-radius: var(--radius-md);
+      border: 1.5px solid var(--border); font-family: inherit; font-size: 14px;
+      color: var(--text-main); background: var(--bg-card); transition: 0.2s; outline: none;
+    }
+    .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+
+    /* ==================== لیست‌ها، آواتارها و وضعیت‌ها ==================== */
+    .modern-list { list-style: none; padding: 0; margin: 0; }
+    .list-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+      transition: all 0.2s ease; gap: 12px; flex-wrap: wrap;
+    }
+    .list-card.clickable { cursor: pointer; }
+    .list-card.clickable:hover { border-color: var(--primary); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+
+    .user-cell { display: flex; align-items: center; gap: 14px; text-align: right; }
+    .avatar {
+      width: 50px; height: 50px; border-radius: 50%; object-fit: cover;
+      border: 2px solid var(--primary-light); background: #f1f5f9; flex-shrink: 0;
+    }
+    .user-meta h4 { margin: 0 0 3px 0; font-size: 15px; font-weight: 700; color: var(--text-main); }
+    .user-meta p { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+    .badge {
+      padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge-open, .badge-present { background: var(--success-light); color: #047857; }
+    .badge-closed { background: #f1f5f9; color: #475569; }
+    .badge-absent { background: var(--danger-light); color: #b91c1c; }
+
+    /* چک‌باکس لیست دانش‌آموزان */
+    .checkbox-grid {
+      max-height: 240px; overflow-y: auto; border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 10px; background: var(--bg-card);
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+    }
+    .check-card {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      cursor: pointer; transition: 0.15s; user-select: none;
+    }
+    .check-card:hover { background: var(--primary-light); border-color: #c7d2fe; }
+    .check-card input { width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; }
+
+    /* کارت‌های آمار (KPI) */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 18px 0; }
+    .stat-box {
+      background: var(--bg-body); border: 1px solid var(--border);
+      padding: 16px; border-radius: var(--radius-md); text-align: center;
+    }
+    .stat-box span { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+    .stat-box h2 { margin: 6px 0 0 0; font-size: 26px; font-weight: 800; }
+
+    /* بنر حالت کیوسک */
+    .kiosk-header-banner {
+      background: linear-gradient(135deg, #4f46e5, #3730a3);
+      color: white; padding: 16px 20px; border-radius: var(--radius-md);
+      margin-bottom: 16px; display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    .scan-hint-bar {
+      background: var(--primary-light); color: var(--primary);
+      border: 1px solid #c7d2fe; padding: 12px; border-radius: var(--radius-md);
+      font-weight: 700; font-size: 14px; margin: 12px 0; text-align: center;
+    }
+
+    /* ==================== پنجره‌های مودال و Toast ==================== */
+    .modal {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; z-index: 2000; padding: 16px;
+    }
+    .modal-box {
+      background: var(--bg-card); padding: 26px; border-radius: var(--radius-lg);
+      width: 100%; max-width: 440px; text-align: center;
+      box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto;
+      animation: zoomIn 0.2s ease;
+    }
+    @keyframes zoomIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+    .toast-container {
+      position: fixed; bottom: 20px; left: 20px; z-index: 3000;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px;
+    }
+    .toast {
+      background: #1e293b; color: white; padding: 12px 16px;
+      border-radius: var(--radius-md); font-size: 13.5px; font-weight: 600;
+      box-shadow: var(--shadow-lg); display: flex; align-items: center; gap: 10px;
+      animation: slideUp 0.25s ease;
+    }
+    .toast.success { border-right: 4px solid var(--success); }
+    .toast.error { border-right: 4px solid var(--danger); }
+    .toast.info { border-right: 4px solid var(--primary); }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+    .empty-state {
+      text-align: center; padding: 30px 15px; color: var(--text-muted);
+      border: 1.5px dashed var(--border); border-radius: var(--radius-md); font-size: 13.5px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- کانتینر اعلان‌های مدرن (Toast) -->
+<div id="toastContainer" class="toast-container"></div>
+
+<!-- هدر بالای برنامه -->
+<header class="app-header">
+  <div class="header-right">
+    <button id="menuToggleBtn" class="icon-btn" onclick="toggleDrawer(true)">☰ منوی سیستم</button>
+    <span id="headerTitleText" class="header-title">مدیریت دروس و جلسات</span>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px;">
+    <div id="aiStatusBadge" class="ai-badge">
+      <span class="pulse-dot"></span>
+      <span id="aiStatusText">در حال بارگذاری هوش مصنوعی...</span>
+    </div>
+    <!-- دکمه خروج استاد در بالا سمت چپ (مخصوص حالت کیوسک) -->
+    <button id="exitKioskBtn" class="exit-kiosk-btn" onclick="openExitPasswordModal()">🔒 خروج استاد</button>
+  </div>
+</header>
+
+<!-- منوی کشویی استاد -->
+<div id="drawerOverlay" class="drawer-overlay" onclick="toggleDrawer(false)"></div>
+<aside id="appDrawer" class="drawer">
+  <div class="drawer-brand">
+    <h3>🎓 پنل مدیریت استاد</h3>
+    <button class="btn btn-outline btn-sm" onclick="toggleDrawer(false)">✕</button>
+  </div>
+  
+  <div id="nav_scannerTab" class="drawer-item kiosk-launch" onclick="enterAttendanceKioskMode()">
+    <span>📲</span> شروع حضور و غیاب (کیوسک)
+  </div>
+  <div id="nav_coursesTab" class="drawer-item active" onclick="switchAdminTab('coursesTab', 'مدیریت دروس و جلسات')">
+    <span>📚</span> مدیریت دروس و جلسات
+  </div>
+  <div id="nav_adminTab" class="drawer-item" onclick="switchAdminTab('adminTab', 'بانک دانش‌آموزان')">
+    <span>👤</span> ثبت و مدیریت دانش‌آموزان
+  </div>
+  <div id="nav_reportsTab" class="drawer-item" onclick="switchAdminTab('reportsTab', 'خروجی جلسات خاتمه‌یافته')">
+    <span>📄</span> آرشیو و خروجی جلسات
+  </div>
+  <div id="nav_securityTab" class="drawer-item" onclick="switchAdminTab('securityTab', 'تنظیمات امنیتی و رمز')">
+    <span>🔐</span> تنظیمات رمز عبور استاد
+  </div>
+</aside>
+
+<main class="main-wrapper">
+
+  <!-- استیج دوربین (مشترک در تب حضور و غیاب و ثبت دانش‌آموز) -->
+  <div class="camera-stage" id="cameraBox" style="display: none;">
+    <div class="camera-topbar">
+      <div class="cam-status-pill">
+        <span id="camDot" style="width:8px; height:8px; border-radius:50%; background:#ef4444;"></span>
+        <span id="camStateText">دوربین خاموش است</span>
+      </div>
+      <button id="toggleCamBtn" class="btn btn-success btn-sm" onclick="toggleCamera()">🎥 روشن کردن دوربین</button>
+    </div>
+
+    <div class="viewport-wrapper">
+      <div id="camPlaceholder" class="camera-placeholder">
+        <span style="font-size: 32px;">📷</span>
+        <span>برای تصویربرداری، دکمه «روشن کردن دوربین» را بزنید</span>
+      </div>
+      <video id="video" autoplay muted playsinline></video>
+      <div id="faceGuideOverlay" class="face-guide-overlay">
+        <div class="face-oval"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== صفحه ۱: حضور و غیاب (Kiosk Mode) ==================== -->
+  <section id="scannerTab" class="section">
+    <div class="card">
+      <!-- پنل تنظیمات قبل از قفل شدن کیوسک -->
+      <div id="kioskSetupSelectors" class="card-soft">
+        <h3 style="margin-top:0; font-size:16px;">⚙️ آماده‌سازی جلسه برای تحویل به کلاس</h3>
+        <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">درس و جلسه مورد نظر را انتخاب کنید و سپس دکمه قفل کیوسک را بزنید تا منوی مدیریت مخفی شود.</p>
+        
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">۱. انتخاب درس:</label>
+            <select id="scannerCourseSelect" class="form-control" onchange="onScannerCourseChange()"></select>
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">۲. انتخاب جلسه:</label>
+            <select id="activeSessionSelect" class="form-control" onchange="onSessionChange()"></select>
+          </div>
+        </div>
+
+        <button class="btn btn-success btn-lg" style="width:100%;" onclick="lockKioskForStudents()">
+          🔒 قفل پنل مدیریت و تحویل گوشی به دانش‌آموزان
+        </button>
+      </div>
+
+      <!-- بنر اطلاعات جلسه در حالت قفل کیوسک -->
+      <div id="kioskLockedBanner" class="kiosk-header-banner">
+        <div style="text-align:right;">
+          <div style="font-size:16px; font-weight:800;" id="kioskBannerCourse"></div>
+          <div style="font-size:13px; opacity:0.9;" id="kioskBannerSession"></div>
+        </div>
+        <span class="badge" style="background:rgba(255,255,255,0.2); color:white;">حالت کیوسک فعال</span>
+      </div>
+
+      <div id="sessionLockNotice" class="scan-hint-bar" style="background:var(--danger-light); color:var(--danger); border-color:#fca5a5; display:none;">
+        🔒 این جلسه خاتمه یافته است و امکان ثبت حضور جدید در آن وجود ندارد.
+      </div>
+
+      <div id="scannerControls" style="text-align:center;">
+        <div id="scanMessage" class="scan-hint-bar">
+          صورت خود را داخل کادر بیضی قرار دهید و یک بار پلک بزنید 😉 (یا دکمه زیر را لمس کنید)
+        </div>
+        <button class="btn btn-lg" style="width:100%; max-width:380px;" onclick="scanStudentFace()">
+          🔍 بررسی چهره و ثبت حضور من
+        </button>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:24px 0 16px 0;">
+      <div class="section-header">
+        <h4 style="margin:0;">✅ حاضرین ثبت‌شده در این جلسه</h4>
+        <span class="badge badge-present"><span id="attendeeCount">0</span> نفر حاضر</span>
+      </div>
+      <ul id="attendeesList" class="modern-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== صفحه ۲: مدیریت دروس و جلسات ==================== -->
+  <section id="coursesTab" class="section active">
+    
+    <!-- نمای اصلی: ساخت درس + لیست دروس -->
+    <div id="coursesMainView">
+      <div class="card">
+        <div class="section-header">
+          <h3>➕ تعریف درس جدید</h3>
+        </div>
+        <div class="form-group">
+          <label class="form-label">نام درس</label>
+          <input type="text" id="courseNameInput" class="form-control" placeholder="مثلاً: مهندسی نرم‌افزار، هوش مصنوعی..." />
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <label class="form-label" style="margin:0;">انتخاب دانش‌آموزان عضو این درس:</label>
+            <div>
+              <button class="btn btn-outline btn-sm" onclick="toggleAllCourseStudents(true)">انتخاب همه</button>
+              <button class="btn btn-outline btn-sm" onclick="toggleAllCourseStudents(false)">لغو همه</button>
+            </div>
+          </div>
+          <div id="courseStudentsSelector" class="checkbox-grid"></div>
+        </div>
+
+        <button class="btn btn-success" style="width:100%; padding:12px;" onclick="createNewCourse()">
+          ✅ ایجاد درس و ساخت جلسه اول
+        </button>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h3>📚 لیست دروس سیستم</h3>
+          <span style="font-size:12px; color:var(--text-muted);">برای مدیریت جلسات روی درس کلیک کنید</span>
+        </div>
+        <ul id="coursesList" class="modern-list"></ul>
+      </div>
+    </div>
+
+    <!-- نمای داخل یک درس خاص -->
+    <div id="singleCourseView" class="card" style="display: none;">
+      <div class="section-header">
+        <button class="btn btn-outline btn-sm" onclick="backToCoursesList()">➔ بازگشت به لیست دروس</button>
+        <button class="btn btn-outline btn-sm" onclick="openEditCourseStudentsModal()">👥 ویرایش اعضای درس</button>
+      </div>
+
+      <div style="text-align:right; margin-bottom:20px;">
+        <h2 id="singleCourseTitle" style="margin:0; color:var(--primary);"></h2>
+        <p id="singleCourseSub" style="margin:4px 0 0 0; font-size:13.5px; color:var(--text-muted);"></p>
+      </div>
+
+      <div class="card-soft">
+        <h4 style="margin:0 0 10px 0; text-align:right;">➕ افزودن جلسه جدید به این درس</h4>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="newSessionTitleInput" class="form-control" style="flex:1; min-width:200px;" placeholder="عنوان جلسه (مثلاً: جلسه دوم - مرور مفاهیم)" />
+          <button class="btn btn-success" onclick="createSessionForCurrentCourse()">افزودن جلسه</button>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <h4>📅 جلسات این درس</h4>
+        <span style="font-size:12px; color:var(--text-muted);">روی هر جلسه کلیک کنید تا لیست حاضرین و غایبین باز شود</span>
+      </div>
+      <ul id="courseSessionsList" class="modern-list"></ul>
+    </div>
+
+    <!-- نمای جزئیات یک جلسه (آمار بالا + فیلتر سگمنتی + لیست الفبایی) -->
+    <div id="sessionDetailsView" class="card" style="display: none;">
+      <div class="section-header">
+        <button class="btn btn-outline btn-sm" onclick="backToSingleCourseView()">➔ بازگشت به جلسات درس</button>
+        <div id="sessionDetailsActionBtns" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+      </div>
+
+      <div style="text-align:right; margin-bottom:10px;">
+        <h2 id="detailSessionTitle" style="margin:0; font-size:20px;"></h2>
+        <p id="detailCourseName" style="margin:4px 0 0 0; font-size:13.5px; color:var(--text-muted);"></p>
+      </div>
+
+      <!-- کارت‌های آمار جلسه -->
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span>👥 کل دانش‌آموزان جلسه</span>
+          <h2 id="statTotalStudents" style="color: var(--primary);">0</h2>
+        </div>
+        <div class="stat-box">
+          <span>✅ حاضرین</span>
+          <h2 id="statPresentStudents" style="color: var(--success);">0</h2>
+        </div>
+        <div class="stat-box">
+          <span>❌ غایبین</span>
+          <h2 id="statAbsentStudents" style="color: var(--danger);">0</h2>
+        </div>
+      </div>
+
+      <!-- کنترل فیلتر سگمنتی -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+        <span style="font-size:13px; font-weight:700; color:var(--text-muted);">لیست مرتب‌شده بر اساس حروف الفبا:</span>
+        <div class="segmented-filter">
+          <button id="filterBtn_all" class="seg-btn active" onclick="setSessionFilter('all')">همه (حاضرین و غایبین)</button>
+          <button id="filterBtn_present" class="seg-btn" onclick="setSessionFilter('present')">فقط حاضرین ✅</button>
+          <button id="filterBtn_absent" class="seg-btn" onclick="setSessionFilter('absent')">فقط غایبین ❌</button>
+        </div>
+      </div>
+
+      <ul id="sessionDetailedRosterList" class="modern-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== صفحه ۳: بانک دانش‌آموزان (ادمین) ==================== -->
+  <section id="adminTab" class="section">
+    <div class="card">
+      <div class="section-header">
+        <h3>👤 ثبت چهره دانش‌آموز جدید</h3>
+      </div>
+      <p style="text-align:right; font-size:13px; color:var(--text-muted); margin-top:0;">
+        ۱. دوربین را روشن کنید. ۲. صورت دانش‌آموز داخل کادر بیضی قرار بگیرد. ۳. نام را وارد کرده و دکمه ثبت را بزنید.
+      </p>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <input type="text" id="studentNameInput" class="form-control" style="flex:1; min-width:220px;" placeholder="نام و نام خانوادگی دانش‌آموز را وارد کنید..." />
+        <button class="btn btn-success" onclick="enrollStudent()">📸 ثبت چهره در دیتابیس</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-header">
+        <h3>📋 بانک کل دانش‌آموزان سیستم</h3>
+        <span class="badge badge-open"><span id="studentCount">0</span> نفر ثبت‌شده</span>
+      </div>
+      <ul id="studentsList" class="modern-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== صفحه ۴: آرشیو و خروجی جلسات خاتمه‌یافته ==================== -->
+  <section id="reportsTab" class="section">
+    <div class="card">
+      <div class="section-header">
+        <h3>📄 خروجی متنی جلسات خاتمه‌یافته</h3>
+      </div>
+      <p style="text-align:right; font-size:13px; color:var(--text-muted); margin-top:0;">
+        جلساتی که وضعیت آن‌ها به «خاتمه‌یافته» تغییر کرده است در این بخش بایگانی می‌شوند و قابل دانلود به صورت فایل متنی (`.txt`) هستند.
+      </p>
+      <ul id="closedSessionsList" class="modern-list"></ul>
+    </div>
+  </section>
+
+  <!-- ==================== صفحه ۵: تنظیمات امنیتی و رمز عبور استاد ==================== -->
+  <section id="securityTab" class="section">
+    <div class="card" style="max-width:500px; margin:auto;">
+      <div class="section-header">
+        <h3>🔐 مدیریت رمز عبور استاد</h3>
+      </div>
+      <p style="text-align:right; font-size:13px; color:var(--text-muted); margin-top:0;">
+        این رمز برای خروج از «حالت کیوسک حضور و غیاب» استفاده می‌شود تا دانش‌آموزان نتوانند وارد پنل مدیریت شوند. (رمز پیش‌فرض: <b>admin</b>)
+      </p>
+
+      <div class="form-group">
+        <label class="form-label">رمز عبور فعلی</label>
+        <input type="password" id="currentPassInput" class="form-control" placeholder="رمز فعلی را وارد کنید..." />
+      </div>
+      <div class="form-group">
+        <label class="form-label">رمز عبور جدید</label>
+        <input type="password" id="newPassInput" class="form-control" placeholder="رمز جدید..." />
+      </div>
+      <div class="form-group">
+        <label class="form-label">تکرار رمز عبور جدید</label>
+        <input type="password" id="confirmNewPassInput" class="form-control" placeholder="تکرار رمز جدید..." />
+      </div>
+
+      <button class="btn btn-success" style="width:100%; padding:12px;" onclick="changeAdminPassword()">
+        💾 ذخیره رمز عبور جدید
+      </button>
+    </div>
+  </section>
+
+</main>
+
+<!-- ==================== مودال ۱: تایید هویت دانش‌آموز ==================== -->
+<div id="confirmModal" class="modal">
+  <div class="modal-box">
+    <img id="modalStudentPhoto" class="avatar" style="width:90px; height:90px; margin-bottom:12px; border-width:3px;" src="" alt="student" />
+    <h3 id="modalQuestion" style="margin:0 0 6px 0; font-size:20px;">آیا شما ... هستید؟</h3>
+    <p style="font-size:13.5px; color:var(--text-muted); margin-bottom:20px;">در صورت تایید، حضور شما در این جلسه ثبت خواهد شد.</p>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn btn-success btn-lg" style="flex:1;" onclick="confirmAttendance(true)">بله، ثبت شود ✅</button>
+      <button class="btn btn-danger btn-lg" style="flex:1;" onclick="confirmAttendance(false)">نه، بررسی مجدد 🔄</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== مودال ۲: خروج رمزدار استاد با تایمر قفل ۳۰ ثانیه‌ای ==================== -->
+<div id="exitKioskModal" class="modal">
+  <div class="modal-box">
+    <div style="font-size:36px; margin-bottom:6px;">🔐</div>
+    <h3 style="margin:0 0 6px 0;">خروج از حالت کیوسک</h3>
+    <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">برای بازگشت به پنل مدیریت، رمز عبور استاد را وارد نمایید:</p>
+    
+    <input type="password" id="exitPassInput" class="form-control" style="text-align:center; margin-bottom:12px;" placeholder="رمز عبور استاد (پیش‌فرض: admin)" />
+    
+    <div id="exitLockoutAlert" class="scan-hint-bar" style="background:var(--danger-light); color:var(--danger); border-color:#fca5a5; display:none;"></div>
+
+    <div style="display:flex; gap:8px; justify-content:center; margin-top:14px;">
+      <button id="verifyExitBtn" class="btn btn-success" style="flex:1; padding:12px;" onclick="verifyExitKioskPassword()">تایید و خروج</button>
+      <button class="btn btn-outline" style="flex:1; padding:12px;" onclick="document.getElementById('exitKioskModal').style.display='none'">انصراف</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== مودال ۳: پیش‌نمایش و دانلود فایل متنی ==================== -->
+<div id="textReportModal" class="modal">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 id="reportModalTitle" style="margin-top:0;">خروجی متنی جلسه</h3>
+    <textarea id="reportTextArea" class="form-control" rows="11" readonly style="font-size:12.5px; background:var(--bg-body); line-height:1.7;"></textarea>
+    <div style="display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap;">
+      <button class="btn btn-success" onclick="copyReportText()">📋 کپی متن</button>
+      <button class="btn" onclick="downloadReportFromModal()">⬇️ دانلود فایل (.txt)</button>
+      <button class="btn btn-outline" onclick="document.getElementById('textReportModal').style.display='none'">بستن</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== مودال ۴: ویرایش اعضای درس ==================== -->
+<div id="editCourseStudentsModal" class="modal">
+  <div class="modal-box" style="max-width:500px;">
+    <h3 style="margin-top:0;">👥 ویرایش دانش‌آموزان عضو درس</h3>
+    <div id="editCourseStudentsCheckboxes" class="checkbox-grid" style="margin-bottom:16px; text-align:right;"></div>
+    <div style="display:flex; gap:8px;">
+      <button class="btn btn-success" style="flex:1;" onclick="saveEditedCourseStudents()">💾 ذخیره تغییرات</button>
+      <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('editCourseStudentsModal').style.display='none'">انصراف</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const video = document.getElementById('video');
+  let cameraStream = null;
+  let isCameraOn = false;
+  let modelsLoaded = false;
+  let faceMatcher = null;
+  let pendingStudent = null;
+  let isPausedForModal = false;
+  let eyesWereOpen = false;
+
+  // وضعیت قفل کیوسک و تایمر ۳۰ ثانیه
+  let isKioskLocked = false;
+  let exitLockoutUntil = 0;
+  let lockoutTimerInterval = null;
+
+  // متغیرهای ناوبری صفحات دروس و جلسات
+  let selectedCourseIdForManage = null;
+  let selectedSessionIdForDetail = null;
+  let currentRosterFilter = 'all';
+  let currentModalReportSessionId = null;
+
+  // دیتابیس لوکال
+  let db = {
+    admin_password: localStorage.getItem('db_admin_pass') || 'admin',
+    students: JSON.parse(localStorage.getItem('db_students') || '[]'),
+    courses: JSON.parse(localStorage.getItem('db_courses') || '[]'),
+    sessions: JSON.parse(localStorage.getItem('db_sessions') || '[]'),
+    attendance: JSON.parse(localStorage.getItem('db_attendance') || '[]')
+  };
+
+  function saveDB() {
+    localStorage.setItem('db_admin_pass', db.admin_password);
+    localStorage.setItem('db_students', JSON.stringify(db.students));
+    localStorage.setItem('db_courses', JSON.stringify(db.courses));
+    localStorage.setItem('db_sessions', JSON.stringify(db.sessions));
+    localStorage.setItem('db_attendance', JSON.stringify(db.attendance));
+    if (modelsLoaded) rebuildFaceMatcher();
+    renderUI();
+  }
+
+  // سیستم اعلان مدرن (Toast) به جای alertهای مزاحم
+  function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerText = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 0.3s ease';
+      setTimeout(() => toast.remove(), 300);
+    }, 3200);
+  }
+
+  function sortPersianByName(list) {
+    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  }
+
+  // ==================== ۱. مدیریت منوی کشویی و کیوسک ====================
+  function toggleDrawer(open) {
+    if (isKioskLocked) return;
+    document.getElementById('drawerOverlay').classList.toggle('show', open);
+    document.getElementById('appDrawer').classList.toggle('open', open);
+  }
+
+  function switchAdminTab(tabId, titleText) {
+    if (isKioskLocked) return;
+    toggleDrawer(false);
+
+    document.querySelectorAll('.section').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.drawer-item').forEach(el => el.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    const navItem = document.getElementById('nav_' + tabId);
+    if (navItem && !navItem.classList.contains('kiosk-launch')) navItem.classList.add('active');
+
+    document.getElementById('headerTitleText').innerText = titleText;
+    document.getElementById('cameraBox').style.display = (tabId === 'adminTab' || tabId === 'scannerTab') ? 'block' : 'none';
+  }
+
+  function enterAttendanceKioskMode() {
+    toggleDrawer(false);
+    if (db.courses.length === 0 || db.sessions.length === 0) {
+      showToast('ابتدا حداقل یک درس و یک جلسه ایجاد کنید.', 'error');
+      switchAdminTab('coursesTab', 'مدیریت دروس و جلسات');
+      return;
+    }
+    switchAdminTab('scannerTab', 'حضور و غیاب کلاس');
+    document.getElementById('kioskSetupSelectors').style.display = 'block';
+    document.getElementById('kioskLockedBanner').style.display = 'none';
+  }
+
+  async function lockKioskForStudents() {
+    const session = getSelectedScannerSession();
+    if (!session) return showToast('لطفاً یک جلسه انتخاب کنید!', 'error');
+    if (session.is_closed) return showToast('این جلسه خاتمه یافته است! جلسه فعالی انتخاب کنید.', 'error');
+
+    const course = db.courses.find(c => c.id === session.course_id);
+    isKioskLocked = true;
+
+    document.getElementById('menuToggleBtn').style.display = 'none';
+    document.getElementById('exitKioskBtn').style.display = 'inline-flex';
+    document.getElementById('headerTitleText').innerText = 'ثبت حضور و غیاب دانش‌آموزان';
+
+    document.getElementById('kioskSetupSelectors').style.display = 'none';
+    document.getElementById('kioskLockedBanner').style.display = 'flex';
+    document.getElementById('kioskBannerCourse').innerText = `📘 درس: ${course ? course.name : ''}`;
+    document.getElementById('kioskBannerSession').innerText = `📅 ${session.title} (${session.date})`;
+
+    showToast('پنل مدیریت قفل شد. آماده تحویل به کلاس.', 'success');
+    if (!isCameraOn) await toggleCamera();
+  }
+
+  function openExitPasswordModal() {
+    document.getElementById('exitPassInput').value = '';
+    document.getElementById('exitKioskModal').style.display = 'flex';
+    updateLockoutUI();
+  }
+
+  function verifyExitKioskPassword() {
+    if (Date.now() < exitLockoutUntil) return;
+
+    const entered = document.getElementById('exitPassInput').value;
+    if (entered === db.admin_password) {
+      isKioskLocked = false;
+      document.getElementById('exitKioskModal').style.display = 'none';
+      document.getElementById('menuToggleBtn').style.display = 'inline-flex';
+      document.getElementById('exitKioskBtn').style.display = 'none';
+      document.getElementById('kioskSetupSelectors').style.display = 'block';
+      document.getElementById('kioskLockedBanner').style.display = 'none';
+      showToast('خروج از حالت کیوسک انجام شد.', 'info');
+      switchAdminTab('coursesTab', 'مدیریت دروس و جلسات');
+    } else {
+      exitLockoutUntil = Date.now() + 30000;
+      document.getElementById('exitPassInput').value = '';
+      updateLockoutUI();
+      if (lockoutTimerInterval) clearInterval(lockoutTimerInterval);
+      lockoutTimerInterval = setInterval(updateLockoutUI, 500);
+    }
+  }
+
+  function updateLockoutUI() {
+    const remainingSec = Math.ceil((exitLockoutUntil - Date.now()) / 1000);
+    const alertEl = document.getElementById('exitLockoutAlert');
+    const verifyBtn = document.getElementById('verifyExitBtn');
+    const passInput = document.getElementById('exitPassInput');
+    const headerExitBtn = document.getElementById('exitKioskBtn');
+
+    if (remainingSec > 0) {
+      alertEl.style.display = 'block';
+      alertEl.innerText = `⛔ رمز اشتباه است! امکان خروج تا ${remainingSec} ثانیه دیگر متوقف شد.`;
+      verifyBtn.disabled = true;
+      passInput.disabled = true;
+      headerExitBtn.innerText = `🔒 قفل (${remainingSec}s)`;
+    } else {
+      if (lockoutTimerInterval) {
+        clearInterval(lockoutTimerInterval);
+        lockoutTimerInterval = null;
+      }
+      alertEl.style.display = 'none';
+      verifyBtn.disabled = false;
+      passInput.disabled = false;
+      headerExitBtn.innerText = `🔒 خروج استاد`;
+    }
+  }
+
+  function changeAdminPassword() {
+    const cur = document.getElementById('currentPassInput').value;
+    const nw = document.getElementById('newPassInput').value.trim();
+    const conf = document.getElementById('confirmNewPassInput').value.trim();
+
+    if (cur !== db.admin_password) return showToast('رمز عبور فعلی اشتباه است!', 'error');
+    if (!nw) return showToast('رمز عبور جدید نمی‌تواند خالی باشد.', 'error');
+    if (nw !== conf) return showToast('رمز جدید و تکرار آن مطابقت ندارند!', 'error');
+
+    db.admin_password = nw;
+    saveDB();
+    document.getElementById('currentPassInput').value = '';
+    document.getElementById('newPassInput').value = '';
+    document.getElementById('confirmNewPassInput').value = '';
+    showToast('رمز عبور استاد با موفقیت تغییر یافت.', 'success');
+  }
+
+  // ==================== ۲. بارگذاری هوش مصنوعی و کنترل دوربین ====================
+  window.addEventListener('DOMContentLoaded', async () => {
+    renderUI();
+    const badge = document.getElementById('aiStatusBadge');
+    const badgeText = document.getElementById('aiStatusText');
+
+    if (typeof faceapi === 'undefined') {
+      badge.className = 'ai-badge error';
+      badgeText.innerText = 'خطا در بارگذاری کتابخانه AI';
+      return;
+    }
+
+    try {
+      const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+      ]);
+
+      modelsLoaded = true;
+      badge.className = 'ai-badge ready';
+      badgeText.innerText = 'هوش مصنوعی آماده است';
+      rebuildFaceMatcher();
+      startBlinkDetectionLoop();
+    } catch (err) {
+      badge.className = 'ai-badge error';
+      badgeText.innerText = 'خطا در دانلود مدل‌ها';
+    }
+  });
+
+  async function toggleCamera() {
+    const btn = document.getElementById('toggleCamBtn');
+    const stateText = document.getElementById('camStateText');
+    const dot = document.getElementById('camDot');
+    const placeholder = document.getElementById('camPlaceholder');
+    const guide = document.getElementById('faceGuideOverlay');
+
+    if (isCameraOn) {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      video.srcObject = null;
+      video.style.display = 'none';
+      guide.style.display = 'none';
+      placeholder.style.display = 'flex';
+      isCameraOn = false;
+      btn.innerText = '🎥 روشن کردن دوربین';
+      btn.className = 'btn btn-success btn-sm';
+      stateText.innerText = 'دوربین خاموش است';
+      dot.style.background = '#ef4444';
+    } else {
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+        video.srcObject = cameraStream;
+        video.style.display = 'block';
+        guide.style.display = 'flex';
+        placeholder.style.display = 'none';
+        isCameraOn = true;
+        btn.innerText = '⏹ خاموش کردن دوربین';
+        btn.className = 'btn btn-danger btn-sm';
+        stateText.innerText = 'دوربین روشن و فعال';
+        dot.style.background = '#10b981';
+      } catch (err) {
+        showToast('عدم دسترسی به دوربین: ' + err.message, 'error');
+      }
+    }
+  }
+
+  function captureThumbnailBase64() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    const minDim = Math.min(video.videoWidth, video.videoHeight);
+    const sx = (video.videoWidth - minDim) / 2;
+    const sy = (video.videoHeight - minDim) / 2;
+    ctx.translate(160, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, sx, sy, minDim, minDim, 0, 0, 160, 160);
+    return canvas.toDataURL('image/jpeg', 0.78);
+  }
+
+  function startBlinkDetectionLoop() {
+    setInterval(async () => {
+      const scannerActive = document.getElementById('scannerTab').classList.contains('active');
+      const currentSession = getSelectedScannerSession();
+      if (!modelsLoaded || !isCameraOn || !scannerActive || isPausedForModal || db.students.length === 0) return;
+      if (!currentSession || currentSession.is_closed) return;
+
+      const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                                     .withFaceLandmarks()
+                                     .withFaceDescriptor();
+      if (!detection) return;
+
+      const landmarks = detection.landmarks;
+      const avgEAR = (getEyeAspectRatio(landmarks.getLeftEye()) + getEyeAspectRatio(landmarks.getRightEye())) / 2.0;
+
+      if (avgEAR > 0.27) {
+        eyesWereOpen = true;
+      } else if (eyesWereOpen && avgEAR < 0.21) {
+        eyesWereOpen = false;
+        matchDescriptor(detection.descriptor);
+      }
+    }, 350);
+  }
+
+  function getEyeAspectRatio(eye) {
+    const dist = (p1, p2) => Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    return (dist(eye[1], eye[5]) + dist(eye[2], eye[4])) / (2.0 * dist(eye[0], eye[3]));
+  }
+
+  function rebuildFaceMatcher() {
+    if (db.students.length === 0) { faceMatcher = null; return; }
+    const labeledDescriptors = db.students.map(s =>
+      new faceapi.LabeledFaceDescriptors(s.id.toString(), [new Float32Array(s.embedding)])
+    );
+    faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+  }
+
+  // ==================== ۳. ثبت دانش‌آموز و تشخیص چهره ====================
+  async function enrollStudent() {
+    if (!modelsLoaded) return showToast('لطفاً صبر کنید تا هوش مصنوعی آماده شود.', 'error');
+    if (!isCameraOn) return showToast('ابتدا دکمه «روشن کردن دوربین» را بزنید!', 'error');
+    
+    const name = document.getElementById('studentNameInput').value.trim();
+    if (!name) return showToast('لطفاً نام و نام خانوادگی دانش‌آموز را وارد کنید.', 'error');
+
+    showToast('در حال پردازش چهره...', 'info');
+    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                                   .withFaceLandmarks()
+                                   .withFaceDescriptor();
+
+    if (!detection) {
+      return showToast('چهره‌ای در کادر دوربین تشخیص داده نشد!', 'error');
+    }
+
+    const photoBase64 = captureThumbnailBase64();
+    db.students.push({
+      id: Date.now(),
+      name: name,
+      photo: photoBase64,
+      embedding: Array.from(detection.descriptor)
+    });
+
+    document.getElementById('studentNameInput').value = '';
+    saveDB();
+    showToast(`چهره «${name}» با موفقیت ثبت شد.`, 'success');
+  }
+
+  async function scanStudentFace() {
+    const currentSession = getSelectedScannerSession();
+    if (!currentSession) return showToast('هیچ جلسه‌ای انتخاب نشده است!', 'error');
+    if (currentSession.is_closed) return showToast('این جلسه خاتمه یافته است!', 'error');
+    if (!isCameraOn) return showToast('لطفاً ابتدا دوربین را روشن کنید!', 'error');
+    if (db.students.length === 0) return showToast('هیچ دانش‌آموزی در بانک سیستم ثبت نشده است!', 'error');
+
+    document.getElementById('scanMessage').innerText = '⏳ در حال تطبیق تصویر با دیتابیس...';
+    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                                   .withFaceLandmarks()
+                                   .withFaceDescriptor();
+
+    if (!detection) {
+      document.getElementById('scanMessage').innerText = '❌ چهره‌ای دیده نشد! صورت خود را داخل کادر بیضی قرار دهید.';
+      return;
+    }
+    matchDescriptor(detection.descriptor);
+  }
+
+  function matchDescriptor(descriptor) {
+    if (!faceMatcher) return;
+    const bestMatch = faceMatcher.findBestMatch(descriptor);
+    if (bestMatch.label === 'unknown') {
+      document.getElementById('scanMessage').innerText = '⚠️ چهره شما در سیستم شناسایی نشد! دوباره تلاش کنید.';
+    } else {
+      isPausedForModal = true;
+      pendingStudent = db.students.find(s => s.id.toString() === bestMatch.label);
+      document.getElementById('modalQuestion').innerText = `${pendingStudent.name} هستی؟`;
+      document.getElementById('modalStudentPhoto').src = pendingStudent.photo || '';
+      document.getElementById('confirmModal').style.display = 'flex';
+    }
+  }
+
+  function confirmAttendance(isConfirmed) {
+    document.getElementById('confirmModal').style.display = 'none';
+    if (!isConfirmed) {
+      document.getElementById('scanMessage').innerText = '🔄 بررسی مجدد... لطفاً به دوربین نگاه کنید.';
+      setTimeout(() => { isPausedForModal = false; }, 1400);
+      return;
+    }
+
+    const currentSession = getSelectedScannerSession();
+    if (!currentSession || currentSession.is_closed) {
+      showToast('این جلسه خاتمه یافته است.', 'error');
+      isPausedForModal = false;
+      return;
+    }
+
+    const course = db.courses.find(c => c.id === currentSession.course_id);
+    if (course && !course.student_ids.includes(pendingStudent.id)) {
+      showToast(`${pendingStudent.name} عزیز، نام شما در لیست درس «${course.name}» نیست!`, 'error');
+      setTimeout(() => { isPausedForModal = false; }, 1500);
+      return;
+    }
+
+    const alreadyPresent = db.attendance.some(a => a.session_id === currentSession.id && a.student_id === pendingStudent.id);
+    if (alreadyPresent) {
+      showToast(`${pendingStudent.name} عزیز، حضور شما قبلاً ثبت شده است.`, 'info');
+    } else {
+      const now = new Date();
+      db.attendance.push({
+        id: Date.now(),
+        session_id: currentSession.id,
+        student_id: pendingStudent.id,
+        time: now.toTimeString().split(' ')[0]
+      });
+      saveDB();
+      showToast(`حضور ${pendingStudent.name} ثبت شد!`, 'success');
+      document.getElementById('scanMessage').innerText = `✅ حضور ${pendingStudent.name} ثبت شد! نفر بعدی...`;
+    }
+    setTimeout(() => { isPausedForModal = false; }, 1600);
+  }
+
+  // ==================== ۴. مدیریت دروس و جلسات ====================
+  function toggleAllCourseStudents(selectAll) {
+    document.querySelectorAll('.course-student-checkbox').forEach(cb => cb.checked = selectAll);
+  }
+
+  function createNewCourse() {
+    const name = document.getElementById('courseNameInput').value.trim();
+    if (!name) return showToast('لطفاً نام درس را وارد کنید!', 'error');
+
+    const selectedIds = Array.from(document.querySelectorAll('.course-student-checkbox:checked'))
+                             .map(cb => parseInt(cb.value));
+
+    if (selectedIds.length === 0 && db.students.length > 0) {
+      if (!confirm('هیچ دانش‌آموزی برای این درس انتخاب نشده است. ادامه می‌دهید؟')) return;
+    }
+
+    const newCourseId = Date.now();
+    db.courses.unshift({
+      id: newCourseId,
+      name: name,
+      student_ids: selectedIds
+    });
+
+    db.sessions.unshift({
+      id: Date.now() + 1,
+      course_id: newCourseId,
+      title: 'جلسه اول',
+      date: new Date().toLocaleDateString('fa-IR'),
+      is_closed: false
+    });
+
+    document.getElementById('courseNameInput').value = '';
+    toggleAllCourseStudents(false);
+    saveDB();
+    showToast(`درس «${name}» با موفقیت ایجاد شد.`, 'success');
+  }
+
+  function openCourseManagement(courseId) {
+    selectedCourseIdForManage = courseId;
+    document.getElementById('coursesMainView').style.display = 'none';
+    document.getElementById('sessionDetailsView').style.display = 'none';
+    document.getElementById('singleCourseView').style.display = 'block';
+    renderSingleCourseView();
+  }
+
+  function backToCoursesList() {
+    selectedCourseIdForManage = null;
+    document.getElementById('singleCourseView').style.display = 'none';
+    document.getElementById('sessionDetailsView').style.display = 'none';
+    document.getElementById('coursesMainView').style.display = 'block';
+    renderUI();
+  }
+
+  function renderSingleCourseView() {
+    const course = db.courses.find(c => c.id === selectedCourseIdForManage);
+    if (!course) return backToCoursesList();
+
+    document.getElementById('singleCourseTitle').innerText = `📘 درس: ${course.name}`;
+    document.getElementById('singleCourseSub').innerText = `تعداد کل دانش‌آموزان عضو این درس: ${course.student_ids.length} نفر`;
+
+    const courseSessions = db.sessions.filter(s => s.course_id === course.id);
+    const listEl = document.getElementById('courseSessionsList');
+
+    if (courseSessions.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">هنوز جلسه‌ای برای این درس ساخته نشده است.</div>`;
+    } else {
+      listEl.innerHTML = courseSessions.map(s => {
+        const presentCount = db.attendance.filter(a => a.session_id === s.id && course.student_ids.includes(a.student_id)).length;
+        const totalCount = course.student_ids.length;
+        return `
+          <li class="list-card clickable" onclick="openSessionDetails(${s.id})">
+            <div style="text-align:right;">
+              <h4 style="margin:0 0 4px 0;">📅 ${s.title} <span style="font-size:12px; color:var(--text-muted); font-weight:normal;">(${s.date})</span></h4>
+              <span style="font-size:12.5px; color:var(--text-muted);">حاضرین: <b style="color:var(--text-main);">${presentCount}</b> از <b>${totalCount}</b> نفر</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="badge ${s.is_closed ? 'badge-closed' : 'badge-open'}">${s.is_closed ? '🔒 خاتمه‌یافته' : '🟢 فعال'}</span>
+              ${!s.is_closed ? `<button class="btn btn-success btn-sm" onclick="event.stopPropagation(); quickStartKioskForSession(${s.course_id}, ${s.id})">📲 شروع کیوسک</button>` : ''}
+              <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openSessionDetails(${s.id})">📊 جزئیات</button>
+            </div>
+          </li>
+        `;
+      }).join('');
+    }
+  }
+
+  function quickStartKioskForSession(courseId, sessionId) {
+    enterAttendanceKioskMode();
+    document.getElementById('scannerCourseSelect').value = courseId;
+    onScannerCourseChange();
+    document.getElementById('activeSessionSelect').value = sessionId;
+    onSessionChange();
+    lockKioskForStudents();
+  }
+
+  function createSessionForCurrentCourse() {
+    if (!selectedCourseIdForManage) return;
+    const title = document.getElementById('newSessionTitleInput').value.trim();
+    if (!title) return showToast('عنوان جلسه را وارد کنید!', 'error');
+
+    db.sessions.unshift({
+      id: Date.now(),
+      course_id: selectedCourseIdForManage,
+      title: title,
+      date: new Date().toLocaleDateString('fa-IR'),
+      is_closed: false
+    });
+
+    document.getElementById('newSessionTitleInput').value = '';
+    saveDB();
+    renderSingleCourseView();
+    showToast(`جلسه «${title}» اضافه شد.`, 'success');
+  }
+
+  function openEditCourseStudentsModal() {
+    const course = db.courses.find(c => c.id === selectedCourseIdForManage);
+    if (!course) return;
+
+    const sortedStudents = sortPersianByName(db.students);
+    const container = document.getElementById('editCourseStudentsCheckboxes');
+    if (sortedStudents.length === 0) {
+      container.innerHTML = '<div class="empty-state">هیچ دانش‌آموزی در سیستم ثبت نشده است.</div>';
+    } else {
+      container.innerHTML = sortedStudents.map(s => {
+        const checked = course.student_ids.includes(s.id) ? 'checked' : '';
+        return `
+          <label class="check-card">
+            <input type="checkbox" class="edit-course-student-cb" value="${s.id}" ${checked} />
+            <img class="avatar" style="width:32px; height:32px;" src="${s.photo || ''}" />
+            <span style="font-size:13px; font-weight:600;">${s.name}</span>
+          </label>
+        `;
+      }).join('');
+    }
+    document.getElementById('editCourseStudentsModal').style.display = 'flex';
+  }
+
+  function saveEditedCourseStudents() {
+    const course = db.courses.find(c => c.id === selectedCourseIdForManage);
+    if (!course) return;
+    course.student_ids = Array.from(document.querySelectorAll('.edit-course-student-cb:checked'))
+                              .map(cb => parseInt(cb.value));
+    document.getElementById('editCourseStudentsModal').style.display = 'none';
+    saveDB();
+    renderSingleCourseView();
+    showToast('لیست اعضای درس بروزرسانی شد.', 'success');
+  }
+
+  function openSessionDetails(sessionId) {
+    selectedSessionIdForDetail = sessionId;
+    currentRosterFilter = 'all';
+    document.getElementById('coursesMainView').style.display = 'none';
+    document.getElementById('singleCourseView').style.display = 'none';
+    document.getElementById('sessionDetailsView').style.display = 'block';
+    renderSessionDetailsView();
+  }
+
+  function backToSingleCourseView() {
+    selectedSessionIdForDetail = null;
+    document.getElementById('sessionDetailsView').style.display = 'none';
+    document.getElementById('singleCourseView').style.display = 'block';
+    renderSingleCourseView();
+  }
+
+  function setSessionFilter(filterType) {
+    currentRosterFilter = filterType;
+    ['all', 'present', 'absent'].forEach(f => {
+      document.getElementById('filterBtn_' + f).classList.toggle('active', f === filterType);
+    });
+    renderSessionDetailsView();
+  }
+
+  function renderSessionDetailsView() {
+    const session = db.sessions.find(s => s.id === selectedSessionIdForDetail);
+    if (!session) return;
+    const course = db.courses.find(c => c.id === session.course_id);
+    if (!course) return;
+
+    document.getElementById('detailSessionTitle').innerText = `📅 ${session.title} (${session.date})`;
+    document.getElementById('detailCourseName').innerText = `درس: ${course.name} — وضعیت: ${session.is_closed ? '🔒 خاتمه‌یافته' : '🟢 در حال برگزاری'}`;
+
+    const actionBtnsEl = document.getElementById('sessionDetailsActionBtns');
+    actionBtnsEl.innerHTML = `
+      ${!session.is_closed ? `<button class="btn btn-success btn-sm" onclick="quickStartKioskForSession(${course.id}, ${session.id})">📲 شروع حضور و غیاب</button>` : ''}
+      ${!session.is_closed ? `<button class="btn btn-warning btn-sm" onclick="closeSessionById(${session.id})">⏹ خاتمه جلسه</button>` : ''}
+      <button class="btn btn-outline btn-sm" onclick="showTextReportModal(${session.id})">📄 خروجی متنی</button>
+    `;
+
+    const enrolledStudents = db.students.filter(s => course.student_ids.includes(s.id));
+    const sessionAttendance = db.attendance.filter(a => a.session_id === session.id);
+
+    let presentList = [];
+    let absentList = [];
+
+    enrolledStudents.forEach(student => {
+      const attRecord = sessionAttendance.find(a => a.student_id === student.id);
+      if (attRecord) {
+        presentList.push({ ...student, status: 'present', time: attRecord.time });
+      } else {
+        absentList.push({ ...student, status: 'absent', time: null });
+      }
+    });
+
+    presentList = sortPersianByName(presentList);
+    absentList = sortPersianByName(absentList);
+
+    document.getElementById('statTotalStudents').innerText = enrolledStudents.length;
+    document.getElementById('statPresentStudents').innerText = presentList.length;
+    document.getElementById('statAbsentStudents').innerText = absentList.length;
+
+    let displayList = [];
+    if (currentRosterFilter === 'all') displayList = [...presentList, ...absentList];
+    else if (currentRosterFilter === 'present') displayList = presentList;
+    else if (currentRosterFilter === 'absent') displayList = absentList;
+
+    const rosterUl = document.getElementById('sessionDetailedRosterList');
+    if (displayList.length === 0) {
+      rosterUl.innerHTML = `<div class="empty-state">موردی برای نمایش در این فیلتر وجود ندارد.</div>`;
+    } else {
+      rosterUl.innerHTML = displayList.map((item, idx) => `
+        <li class="list-card">
+          <div class="user-cell">
+            <img class="avatar" src="${item.photo || ''}" alt="avatar" />
+            <div class="user-meta">
+              <h4>${idx + 1}. ${item.name}</h4>
+              <p>${item.status === 'present' ? `🕒 ساعت حضور: ${item.time}` : 'ثبت نشده در این جلسه'}</p>
+            </div>
+          </div>
+          <span class="badge ${item.status === 'present' ? 'badge-present' : 'badge-absent'}">
+            ${item.status === 'present' ? 'حاضر ✅' : 'غایب ❌'}
+          </span>
+        </li>
+      `).join('');
+    }
+  }
+
+  function closeSessionById(sessionId) {
+    const session = db.sessions.find(s => s.id === sessionId);
+    if (!session) return;
+    if (!confirm(`آیا از خاتمه دادن به جلسه «${session.title}» مطمئن هستید؟\nپس از خاتمه، امکان ثبت حضور جدید در آن بسته می‌شود.`)) return;
+    
+    session.is_closed = true;
+    saveDB();
+    if (selectedSessionIdForDetail === sessionId) renderSessionDetailsView();
+    if (selectedCourseIdForManage === session.course_id) renderSingleCourseView();
+    showToast(`جلسه «${session.title}» خاتمه یافت.`, 'info');
+  }
+
+  // ==================== ۵. انتخابگرهای اسکنر و خروجی Text ====================
+  function onScannerCourseChange() {
+    const courseSelect = document.getElementById('scannerCourseSelect');
+    const sessionSelect = document.getElementById('activeSessionSelect');
+    if (!courseSelect.value) {
+      sessionSelect.innerHTML = '';
+      onSessionChange();
+      return;
+    }
+
+    const courseId = parseInt(courseSelect.value);
+    const courseSessions = db.sessions.filter(s => s.course_id === courseId);
+    const prevSessionVal = sessionSelect.value;
+
+    sessionSelect.innerHTML = courseSessions.map(s =>
+      `<option value="${s.id}">${s.title} (${s.date}) ${s.is_closed ? '🔒 [خاتمه‌یافته]' : '🟢 [فعال]'}</option>`
+    ).join('');
+
+    if (prevSessionVal && courseSessions.some(s => s.id.toString() === prevSessionVal)) {
+      sessionSelect.value = prevSessionVal;
+    }
+    onSessionChange();
+  }
+
+  function getSelectedScannerSession() {
+    const select = document.getElementById('activeSessionSelect');
+    if (!select.value) return null;
+    return db.sessions.find(s => s.id === parseInt(select.value));
+  }
+
+  function onSessionChange() {
+    const session = getSelectedScannerSession();
+    const lockNotice = document.getElementById('sessionLockNotice');
+    const controls = document.getElementById('scannerControls');
+
+    if (session && session.is_closed) {
+      lockNotice.style.display = 'block';
+      controls.style.display = 'none';
+    } else {
+      lockNotice.style.display = 'none';
+      controls.style.display = 'block';
+    }
+    renderScannerAttendees();
+  }
+
+  function renderScannerAttendees() {
+    const session = getSelectedScannerSession();
+    const listEl = document.getElementById('attendeesList');
+    if (!session) {
+      document.getElementById('attendeeCount').innerText = '0';
+      listEl.innerHTML = '';
+      return;
+    }
+
+    const sessionRecords = db.attendance.filter(a => a.session_id === session.id);
+    document.getElementById('attendeeCount').innerText = sessionRecords.length;
+
+    if (sessionRecords.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">هنوز فردی در این جلسه حاضر نخورده است.</div>`;
+    } else {
+      listEl.innerHTML = sessionRecords.map((a, idx) => {
+        const st = db.students.find(s => s.id === a.student_id);
+        return `
+          <li class="list-card">
+            <div class="user-cell">
+              <img class="avatar" style="width:42px; height:42px;" src="${st && st.photo ? st.photo : ''}" />
+              <div class="user-meta">
+                <h4>${idx + 1}. ${st ? st.name : 'حذف‌شده'}</h4>
+              </div>
+            </div>
+            <span class="badge badge-present">🕒 ${a.time}</span>
+          </li>
+        `;
+      }).join('');
+    }
+  }
+
+  function generateSessionReportText(sessionId) {
+    const session = db.sessions.find(s => s.id === sessionId);
+    if (!session) return '';
+    const course = db.courses.find(c => c.id === session.course_id);
+    const records = db.attendance.filter(a => a.session_id === sessionId);
+
+    const enrolledStudents = course ? db.students.filter(s => course.student_ids.includes(s.id)) : db.students;
+    let presentStudents = [];
+    let absentStudents = [];
+
+    enrolledStudents.forEach(st => {
+      const rec = records.find(r => r.student_id === st.id);
+      if (rec) presentStudents.push({ name: st.name, time: rec.time });
+      else absentStudents.push({ name: st.name });
+    });
+
+    presentStudents = sortPersianByName(presentStudents);
+    absentStudents = sortPersianByName(absentStudents);
+
+    let lines = [];
+    lines.push(`نام درس: ${course ? course.name : 'نامشخص'}`);
+    lines.push(`عنوان جلسه: ${session.title} (${session.date})`);
+    lines.push(`کل دانش‌آموزان درس: ${enrolledStudents.length} نفر | حاضرین: ${presentStudents.length} نفر | غایبین: ${absentStudents.length} نفر`);
+    lines.push(`========================================`);
+    lines.push(`✅ لیست حاضرین جلسه (به ترتیب حروف الفبا):`);
+    if (presentStudents.length === 0) lines.push(`(هیچ فردی حاضر نبوده است)`);
+    presentStudents.forEach((p, i) => lines.push(`${i + 1}. ${p.name} [ساعت: ${p.time}]`));
+
+    lines.push(`----------------------------------------`);
+    lines.push(`❌ لیست غایبین جلسه (به ترتیب حروف الفبا):`);
+    if (absentStudents.length === 0) lines.push(`(بدون غایب)`);
+    absentStudents.forEach((ab, i) => lines.push(`${i + 1}. ${ab.name}`));
+
+    return lines.join('\n');
+  }
+
+  function showTextReportModal(sessionId) {
+    currentModalReportSessionId = sessionId;
+    const session = db.sessions.find(s => s.id === sessionId);
+    document.getElementById('reportModalTitle').innerText = `خروجی متنی: ${session.title}`;
+    document.getElementById('reportTextArea').value = generateSessionReportText(sessionId);
+    document.getElementById('textReportModal').style.display = 'flex';
+  }
+
+  function downloadTxtFile(sessionId) {
+    const session = db.sessions.find(s => s.id === sessionId);
+    const textContent = generateSessionReportText(sessionId);
+    const blob = new Blob(['\uFEFF' + textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `گزارش_${session.title.replace(/\s+/g, '_')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('فایل متنی دانلود شد.', 'success');
+  }
+
+  function downloadReportFromModal() {
+    if (currentModalReportSessionId) downloadTxtFile(currentModalReportSessionId);
+  }
+
+  function copyReportText() {
+    const textarea = document.getElementById('reportTextArea');
+    textarea.select();
+    navigator.clipboard.writeText(textarea.value);
+    showToast('متن گزارش در کلیپ‌بورد کپی شد!', 'success');
+  }
+
+  // ==================== ۶. رندر کلی رابط کاربری ====================
+  function renderUI() {
+    const sortedStudents = sortPersianByName(db.students);
+
+    // ۱. چک‌باکس انتخاب دانش‌آموزان در تعریف درس
+    const selectorEl = document.getElementById('courseStudentsSelector');
+    if (sortedStudents.length === 0) {
+      selectorEl.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">ابتدا از منوی «ثبت و مدیریت دانش‌آموزان» افراد را اضافه کنید.</div>`;
+    } else {
+      selectorEl.innerHTML = sortedStudents.map(s => `
+        <label class="check-card">
+          <input type="checkbox" class="course-student-checkbox" value="${s.id}" checked />
+          <img class="avatar" style="width:32px; height:32px;" src="${s.photo || ''}" />
+          <span style="font-size:13px; font-weight:600;">${s.name}</span>
+        </label>
+      `).join('');
+    }
+
+    // ۲. لیست دروس
+    const coursesListEl = document.getElementById('coursesList');
+    if (db.courses.length === 0) {
+      coursesListEl.innerHTML = `<div class="empty-state">هنوز درسی تعریف نشده است. از فرم بالا اولین درس را بسازید.</div>`;
+    } else {
+      coursesListEl.innerHTML = db.courses.map(c => {
+        const sessionCount = db.sessions.filter(s => s.course_id === c.id).length;
+        return `
+          <li class="list-card clickable" onclick="openCourseManagement(${c.id})">
+            <div style="text-align:right;">
+              <h4 style="margin:0 0 4px 0; font-size:16px; color:var(--primary);">📘 ${c.name}</h4>
+              <span style="font-size:12.5px; color:var(--text-muted);">👥 دانش‌آموزان: <b>${c.student_ids.length} نفر</b> &nbsp;|&nbsp; 📅 جلسات: <b>${sessionCount} جلسه</b></span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-sm" onclick="event.stopPropagation(); openCourseManagement(${c.id})">مدیریت جلسات ⬅️</button>
+              <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteCourse(${c.id})">حذف</button>
+            </div>
+          </li>
+        `;
+      }).join('');
+    }
+
+    // ۳. دراپ‌داون درس‌ها در صفحه کیوسک
+    const scannerCourseSelect = document.getElementById('scannerCourseSelect');
+    const prevCourseVal = scannerCourseSelect.value;
+    scannerCourseSelect.innerHTML = db.courses.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    if (prevCourseVal && db.courses.some(c => c.id.toString() === prevCourseVal)) {
+      scannerCourseSelect.value = prevCourseVal;
+    }
+    onScannerCourseChange();
+
+    // ۴. بانک دانش‌آموزان
+    document.getElementById('studentCount').innerText = sortedStudents.length;
+    const studentsListEl = document.getElementById('studentsList');
+    if (sortedStudents.length === 0) {
+      studentsListEl.innerHTML = `<div class="empty-state">هیچ دانش‌آموزی ثبت نشده است.</div>`;
+    } else {
+      studentsListEl.innerHTML = sortedStudents.map((s, idx) => `
+        <li class="list-card">
+          <div class="user-cell">
+            <img class="avatar" src="${s.photo || ''}" alt="عکس" />
+            <div class="user-meta">
+              <h4>${idx + 1}. ${s.name}</h4>
+              <p>ثبت‌شده در بانک چهره سیستم</p>
+            </div>
+          </div>
+          <button class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id})">حذف</button>
+        </li>
+      `).join('');
+    }
+
+    // ۵. آرشیو جلسات خاتمه‌یافته
+    const closedSessions = db.sessions.filter(s => s.is_closed);
+    const closedListEl = document.getElementById('closedSessionsList');
+    if (closedSessions.length === 0) {
+      closedListEl.innerHTML = `<div class="empty-state">هنوز هیچ جلسه‌ای خاتمه نیافته است.</div>`;
+    } else {
+      closedListEl.innerHTML = closedSessions.map(s => {
+        const course = db.courses.find(c => c.id === s.course_id);
+        const count = db.attendance.filter(a => a.session_id === s.id).length;
+        return `
+          <li class="list-card">
+            <div style="text-align:right;">
+              <h4 style="margin:0 0 4px 0;">🔒 ${s.title} <span style="font-size:12.5px; color:var(--primary);">(${course ? course.name : 'نامشخص'})</span></h4>
+              <span style="font-size:12px; color:var(--text-muted);">تاریخ: ${s.date} &nbsp;|&nbsp; حاضرین ثبت‌شده: <b>${count} نفر</b></span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline btn-sm" onclick="showTextReportModal(${s.id})">👁 مشاهده متن</button>
+              <button class="btn btn-success btn-sm" onclick="downloadTxtFile(${s.id})">⬇️ دانلود .txt</button>
+            </div>
+          </li>
+        `;
+      }).join('');
+    }
+
+    if (selectedCourseIdForManage) renderSingleCourseView();
+    if (selectedSessionIdForDetail) renderSessionDetailsView();
+  }
+
+  function deleteStudent(id) {
+    if (!confirm('آیا از حذف این دانش‌آموز از کل سیستم مطمئن هستید؟')) return;
+    db.students = db.students.filter(s => s.id !== id);
+    db.courses.forEach(c => {
+      c.student_ids = c.student_ids.filter(sid => sid !== id);
+    });
+    saveDB();
+    showToast('دانش‌آموز حذف شد.', 'info');
+  }
+
+  function deleteCourse(courseId) {
+    if (!confirm('آیا از حذف این درس و تمام جلسات آن مطمئن هستید؟')) return;
+    db.courses = db.courses.filter(c => c.id !== courseId);
+    db.sessions = db.sessions.filter(s => s.course_id !== courseId);
+    saveDB();
+    showToast('درس و جلسات مربوطه حذف شدند.', 'info');
+  }
+</script>
+</body>
+</html>
